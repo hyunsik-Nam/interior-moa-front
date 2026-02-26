@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useParams } from "next/navigation";
+import { useState, useEffect, useCallback } from "react";
+import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
@@ -16,41 +16,77 @@ import {
   FileText,
 } from "lucide-react";
 import Button from "@/components/common/Button";
+import LoadingSpinner from "@/components/common/LoadingSpinner";
 import type { Company, Portfolio } from "@/types";
-
-/* ── Mock Data ─────────────────────────────────── */
-const MOCK_COMPANY: Company = {
-  id: "company-1",
-  name: "모던 리빙 스튜디오",
-  description:
-    "모던하고 세련된 주거 공간을 전문으로 디자인합니다. 10년 이상의 경험과 200건 이상의 시공 실적을 보유한 인테리어 전문 기업입니다. 고객의 라이프스타일에 맞춘 맞춤형 인테리어를 제공합니다.",
-  main_image_url: null,
-  rating: 4.8,
-  tags: ["주거용", "모던", "미니멀"],
-};
-
-const MOCK_PORTFOLIOS: Portfolio[] = Array.from({ length: 6 }, (_, i) => ({
-  id: `portfolio-${i + 1}`,
-  company_id: "company-1",
-  title: [
-    "30평 아파트 전체 리모델링",
-    "신축 빌라 인테리어",
-    "원룸 미니멀 시공",
-    "복층 주거 인테리어",
-    "한남동 주택 리노베이션",
-    "강남 오피스텔 인테리어",
-  ][i],
-  images: [],
-  estimated_cost: [3000, 5500, 1200, 4200, 8000, 2800][i],
-}));
+import { getCompany } from "@/lib/api/companies";
+import { getPortfolios } from "@/lib/api/portfolios";
 
 export default function CompanyDetailPage() {
   const params = useParams();
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const router = useRouter();
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
 
-  // In production, fetch by params.id
-  const company = MOCK_COMPANY;
-  const portfolios = MOCK_PORTFOLIOS;
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [company, setCompany] = useState<Company | null>(null);
+  const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    if (!id) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [compRes, portRes] = await Promise.all([
+        getCompany(id),
+        getPortfolios(id),
+      ]);
+
+      if (compRes.success && compRes.data) {
+        setCompany(compRes.data);
+      } else {
+        throw new Error(
+          compRes.message || "업체 정보를 불러오는데 실패했습니다."
+        );
+      }
+
+      if (portRes.success && portRes.data) {
+        setPortfolios(portRes.data);
+      }
+    } catch (err: any) {
+      setError(err.message || "데이터를 불러오는 중 오류가 발생했습니다.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
+        <LoadingSpinner size="lg" />
+        <p className="text-[var(--text-muted)]">
+          업체 정보를 불러오는 중입니다...
+        </p>
+      </div>
+    );
+  }
+
+  if (error || !company) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center">
+        <p className="text-xl font-bold text-red-500">
+          {error || "업체를 찾을 수 없습니다."}
+        </p>
+        <Button variant="outline" onClick={() => router.push("/")}>
+          목록으로 돌아가기
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-12">
@@ -92,7 +128,7 @@ export default function CompanyDetailPage() {
         {/* Info */}
         <div className="flex flex-col justify-center">
           <div className="mb-4 flex flex-wrap gap-2">
-            {company.tags.map((tag) => (
+            {company.categories.map((tag) => (
               <span
                 key={tag}
                 className="rounded-full bg-main-2/10 px-3 py-1 text-xs font-medium text-main-2 dark:bg-main-2/20"
@@ -142,7 +178,7 @@ export default function CompanyDetailPage() {
             </div>
           </div>
 
-          <Link href={`/quotes/request?company=${params.id}`}>
+          <Link href={`/quotes/request?company_id=${company.id}`}>
             <Button variant="primary" size="lg" icon={<FileText size={18} />}>
               이 업체에 견적 요청하기
             </Button>
@@ -249,9 +285,7 @@ export default function CompanyDetailPage() {
                 <p className="text-main-2">
                   예상{" "}
                   <span className="font-bold">
-                    {portfolios[
-                      lightboxIndex
-                    ].estimated_cost?.toLocaleString()}
+                    {portfolios[lightboxIndex].estimated_cost?.toLocaleString()}
                   </span>
                   만원~
                 </p>

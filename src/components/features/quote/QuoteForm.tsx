@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Button from "@/components/common/Button";
 import { useImageUpload } from "@/hooks/useImageUpload";
+import { createQuote } from "@/lib/api/quotes";
 
 const SPACE_TYPES = [
   { value: "residential", label: "주거용" },
@@ -99,9 +100,7 @@ export default function QuoteForm({ companyId }: QuoteFormProps) {
       // 1. Upload images
       let imageUrls: string[] = [];
       if (previewFiles.length > 0) {
-        imageUrls = await uploadImages(
-          previewFiles.map((f) => f.file)
-        );
+        imageUrls = await uploadImages(previewFiles.map((f) => f.file));
       }
 
       // 2. Submit to API
@@ -113,11 +112,10 @@ export default function QuoteForm({ companyId }: QuoteFormProps) {
         image_urls: imageUrls,
       };
 
-      // TODO: Replace with apiPost call
-      console.log("Quote payload:", payload);
-
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const res = await createQuote(payload);
+      if (!res.success) {
+        throw new Error(res.message || "견적 요청에 실패했습니다.");
+      }
 
       setSubmitted(true);
     } catch (err) {
@@ -249,10 +247,7 @@ export default function QuoteForm({ companyId }: QuoteFormProps) {
             onChange={handleFileSelect}
             className="hidden"
           />
-          <Upload
-            size={32}
-            className="mx-auto mb-3 text-[var(--text-muted)]"
-          />
+          <Upload size={32} className="mx-auto mb-3 text-[var(--text-muted)]" />
           <p className="text-sm font-medium text-[var(--text-secondary)]">
             클릭하거나 이미지를 드래그하여 업로드
           </p>

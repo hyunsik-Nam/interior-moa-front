@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { motion } from "framer-motion";
 import Image from "next/image";
 import { ArrowRight, Sparkles, Star, TrendingUp, Shield } from "lucide-react";
 import Link from "next/link";
 
 import CompanyFilter from "@/components/features/company/CompanyFilter";
+import type { FilterSelection } from "@/components/features/company/CompanyFilter";
 import InfiniteList from "@/components/features/company/InfiniteList";
 import type { Company } from "@/types";
+import { getCompanies } from "@/lib/api/companies";
 
 /* ── Unsplash interior images ───────────────────────── */
 const IMAGES = [
@@ -62,19 +64,19 @@ const MOCK_COMPANIES: Company[] = Array.from({ length: 24 }, (_, i) => ({
   ][i % 12],
   main_image_url: IMAGES[i % 12],
   rating: [4.8, 4.5, 4.2, 3.9, 4.7, 4.1, 4.6, 3.8, 4.3, 4.9, 4.0, 4.4][i % 12],
-  tags: [
-    ["주거용", "모던"],
-    ["주거용", "미니멀"],
-    ["상업용", "모던"],
-    ["주거용", "스칸디나비안"],
-    ["상업용", "클래식"],
-    ["주거용", "빈티지"],
-    ["오피스", "모던"],
-    ["주거용", "한옥"],
-    ["상업용", "미니멀"],
-    ["주거용", "클래식"],
-    ["한옥", "빈티지"],
-    ["오피스", "스칸디나비안"],
+  categories: [
+    ["주방", "싱크대", "상판(인조대리석)"],
+    ["욕실", "공용욕실", "양변기"],
+    ["창호 및 가림막", "샷시(창호)", "이중창"],
+    ["바닥재", "마루", "강마루"],
+    ["벽 및 천장", "도배", "실크 벽지"],
+    ["가구 및 수납", "붙박이장", "여닫이 도어"],
+    ["전기 및 조명", "메인조명", "LED 거실등"],
+    ["문 및 목공", "방문/문틀", "ABS도어"],
+    ["타일 및 석공사", "주방타일", "모자이크 타일"],
+    ["설비 및 기타", "철거", "전체철거"],
+    ["주방", "아일랜드 식탁", "상판(엔지니어드스톤)"],
+    ["욕실", "부부욕실", "욕조/샤워파티션"],
   ][i % 12],
 }));
 
@@ -213,68 +215,69 @@ function HeroSection() {
   );
 }
 
-/* ── Main Page ───────────────────────────────────────── */
 export default function HomePage() {
-  const [companies, setCompanies] = useState<Company[]>(
-    MOCK_COMPANIES.slice(0, PAGE_SIZE)
-  );
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [filterSelection, setFilterSelection] = useState<FilterSelection>({
+    category: null,
+    sub: null,
+    detail: null,
+  });
 
-  const filteredAll =
-    selectedTags.length === 0
-      ? MOCK_COMPANIES
-      : MOCK_COMPANIES.filter((c) =>
-          selectedTags.some((t) => c.tags.includes(t))
-        );
+  // Calculate the lowest selected category to send as a tag filter
+  const getActiveTag = (sel: FilterSelection) => {
+    if (sel.detail) return sel.detail;
+    if (sel.sub) return sel.sub;
+    if (sel.category) return sel.category;
+    return undefined;
+  };
 
-  const hasMore = companies.length < filteredAll.length;
+  const loadCompanies = useCallback(
+    async (p: number, sel: FilterSelection, append = false) => {
+      setIsLoading(true);
+      try {
+        const tag = getActiveTag(sel);
+        const res = await getCompanies({ page: p, size: PAGE_SIZE, tags: tag });
+        if (res.success && res.data) {
+          if (append) {
+            setCompanies((prev) => [...prev, ...res.data.data]);
+          } else {
+            setCompanies(res.data.data);
+          }
+          setHasMore(p < res.data.totalPages);
+        }
+      } catch (error) {
+        console.error("Failed to load companies:", error);
+      } finally {
+        setIsLoading(false);
+        setIsInitialLoading(false);
+      }
+    },
+    []
+  );
+
+  // Initial load and filter changes
+  useEffect(() => {
+    setPage(1);
+    loadCompanies(1, filterSelection, false);
+  }, [filterSelection, loadCompanies]);
 
   const handleLoadMore = useCallback(() => {
-    if (isLoading) return;
-    setIsLoading(true);
+    if (isLoading || !hasMore) return;
+    const nextPage = page + 1;
+    setPage(nextPage);
+    loadCompanies(nextPage, filterSelection, true);
+  }, [isLoading, hasMore, page, filterSelection, loadCompanies]);
 
-    // Simulate network delay
-    setTimeout(() => {
-      const nextPage = page + 1;
-      const nextItems = filteredAll.slice(0, nextPage * PAGE_SIZE);
-      setCompanies(nextItems);
-      setPage(nextPage);
-      setIsLoading(false);
-    }, 600);
-  }, [isLoading, page, filteredAll]);
-
-  const handleTagToggle = (tag: string) => {
-    if (tag === "전체") {
-      setSelectedTags([]);
-    } else {
-      setSelectedTags((prev) =>
-        prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-      );
-    }
-    setPage(1);
-    // Reset list on filter change
-    const newFiltered =
-      tag === "전체"
-        ? MOCK_COMPANIES
-        : (() => {
-            const newTags = selectedTags.includes(tag)
-              ? selectedTags.filter((t) => t !== tag)
-              : [...selectedTags, tag];
-            return newTags.length === 0
-              ? MOCK_COMPANIES
-              : MOCK_COMPANIES.filter((c) =>
-                  newTags.some((t) => c.tags.includes(t))
-                );
-          })();
-    setCompanies(newFiltered.slice(0, PAGE_SIZE));
+  const handleSelectionChange = (sel: FilterSelection) => {
+    setFilterSelection(sel);
   };
 
   const handleClearFilter = () => {
-    setSelectedTags([]);
-    setPage(1);
-    setCompanies(MOCK_COMPANIES.slice(0, PAGE_SIZE));
+    setFilterSelection({ category: null, sub: null, detail: null });
   };
 
   return (
@@ -299,8 +302,8 @@ export default function HomePage() {
         </motion.div>
 
         <CompanyFilter
-          selectedTags={selectedTags}
-          onTagToggle={handleTagToggle}
+          selection={filterSelection}
+          onSelectionChange={handleSelectionChange}
           onClear={handleClearFilter}
         />
 

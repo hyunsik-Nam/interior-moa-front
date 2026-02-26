@@ -1,80 +1,32 @@
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
-import { motion } from "framer-motion";
-import { X, ChevronLeft, ChevronRight } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { X, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
+import { CATEGORIES } from "@/data/categoryData";
+import type { Category, SubCategory } from "@/data/categoryData";
 
-interface TagInfo {
-  label: string;
-  emoji: string;
-  gradient: string;
-  activeText?: string;
+/* ── Filter selection state ──────────────────── */
+export interface FilterSelection {
+  category: string | null; // 대분류
+  sub: string | null; // 중분류
+  detail: string | null; // 소분류
 }
 
-const ALL_TAGS: TagInfo[] = [
-  {
-    label: "전체",
-    emoji: "✨",
-    gradient: "from-violet-500 via-purple-500 to-fuchsia-500",
-  },
-  {
-    label: "주거용",
-    emoji: "🏡",
-    gradient: "from-emerald-400 via-green-500 to-teal-600",
-  },
-  {
-    label: "상업용",
-    emoji: "🏬",
-    gradient: "from-amber-400 via-orange-500 to-red-500",
-  },
-  {
-    label: "미니멀",
-    emoji: "◻️",
-    gradient: "from-gray-400 via-slate-500 to-zinc-600",
-  },
-  {
-    label: "모던",
-    emoji: "🔷",
-    gradient: "from-cyan-400 via-blue-500 to-indigo-600",
-  },
-  {
-    label: "클래식",
-    emoji: "👑",
-    gradient: "from-yellow-400 via-amber-500 to-orange-600",
-  },
-  {
-    label: "빈티지",
-    emoji: "🕰️",
-    gradient: "from-rose-400 via-pink-500 to-red-600",
-  },
-  {
-    label: "스칸디나비안",
-    emoji: "❄️",
-    gradient: "from-sky-300 via-blue-400 to-indigo-500",
-  },
-  {
-    label: "한옥",
-    emoji: "🏯",
-    gradient: "from-orange-400 via-red-500 to-rose-600",
-  },
-  {
-    label: "오피스",
-    emoji: "💼",
-    gradient: "from-indigo-400 via-violet-500 to-purple-600",
-  },
-];
-
 interface CompanyFilterProps {
-  selectedTags: string[];
-  onTagToggle: (tag: string) => void;
+  selection: FilterSelection;
+  onSelectionChange: (selection: FilterSelection) => void;
   onClear: () => void;
 }
 
-export default function CompanyFilter({
-  selectedTags,
-  onTagToggle,
-  onClear,
-}: CompanyFilterProps) {
+/* ── Scrollable Row (재사용) ─────────────────── */
+function ScrollableRow({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -101,6 +53,13 @@ export default function CompanyFilter({
     };
   }, [checkScroll]);
 
+  // Re-check when children change
+  useEffect(() => {
+    // Small delay to let DOM update
+    const t = setTimeout(checkScroll, 50);
+    return () => clearTimeout(t);
+  }, [children, checkScroll]);
+
   const scroll = (dir: "left" | "right") => {
     const el = scrollRef.current;
     if (!el) return;
@@ -112,13 +71,164 @@ export default function CompanyFilter({
   };
 
   return (
+    <div className={`flex items-center gap-2 ${className}`}>
+      <button
+        onClick={() => scroll("left")}
+        className={`hidden sm:flex flex-shrink-0 h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-card)] text-[var(--text-secondary)] shadow-md border border-[var(--border-color)] transition-all hover:scale-110 hover:shadow-lg ${
+          canScrollLeft ? "opacity-100" : "opacity-0 pointer-events-none"
+        }`}
+        aria-label="이전"
+      >
+        <ChevronLeft size={16} />
+      </button>
+
+      <div className="relative min-w-0 flex-1">
+        {canScrollLeft && (
+          <div className="pointer-events-none absolute left-0 top-0 z-[5] h-full w-8 bg-gradient-to-r from-[var(--bg-primary)] to-transparent" />
+        )}
+
+        <div
+          ref={scrollRef}
+          className="hide-scrollbar flex gap-2.5 overflow-x-auto scroll-smooth"
+        >
+          {children}
+        </div>
+
+        {canScrollRight && (
+          <div className="pointer-events-none absolute right-0 top-0 z-[5] h-full w-8 bg-gradient-to-l from-[var(--bg-primary)] to-transparent" />
+        )}
+      </div>
+
+      <button
+        onClick={() => scroll("right")}
+        className={`hidden sm:flex flex-shrink-0 h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-card)] text-[var(--text-secondary)] shadow-md border border-[var(--border-color)] transition-all hover:scale-110 hover:shadow-lg ${
+          canScrollRight ? "opacity-100" : "opacity-0 pointer-events-none"
+        }`}
+        aria-label="다음"
+      >
+        <ChevronRight size={16} />
+      </button>
+    </div>
+  );
+}
+
+/* ── 애니메이션 variants ─────────────────────── */
+const rowVariants = {
+  hidden: { opacity: 0, height: 0, marginTop: 0 },
+  visible: {
+    opacity: 1,
+    height: "auto",
+    marginTop: 12,
+    transition: { duration: 0.3, ease: "easeOut" },
+  },
+  exit: {
+    opacity: 0,
+    height: 0,
+    marginTop: 0,
+    transition: { duration: 0.2, ease: "easeIn" },
+  },
+};
+
+/* ── Main Component ──────────────────────────── */
+export default function CompanyFilter({
+  selection,
+  onSelectionChange,
+  onClear,
+}: CompanyFilterProps) {
+  const { category, sub, detail } = selection;
+
+  const activeCategory: Category | undefined = category
+    ? CATEGORIES.find((c) => c.label === category)
+    : undefined;
+
+  const activeSub: SubCategory | undefined =
+    activeCategory && sub
+      ? activeCategory.subs.find((s) => s.label === sub)
+      : undefined;
+
+  const hasSelection = category !== null;
+
+  /* ── Handlers ── */
+  const selectCategory = (label: string) => {
+    if (label === category) {
+      // 같은거 클릭하면 토글 (해제)
+      onSelectionChange({ category: null, sub: null, detail: null });
+    } else {
+      onSelectionChange({ category: label, sub: null, detail: null });
+    }
+  };
+
+  const selectSub = (label: string) => {
+    if (label === sub) {
+      onSelectionChange({ ...selection, sub: null, detail: null });
+    } else {
+      onSelectionChange({ ...selection, sub: label, detail: null });
+    }
+  };
+
+  const selectDetail = (label: string) => {
+    if (label === detail) {
+      onSelectionChange({ ...selection, detail: null });
+    } else {
+      onSelectionChange({ ...selection, detail: label });
+    }
+  };
+
+  return (
     <div className="mb-10">
-      <div className="mb-4 flex items-center gap-2">
+      {/* Header + Breadcrumb */}
+      <div className="mb-4 flex items-center gap-2 flex-wrap">
         <span className="text-lg">🎨</span>
         <span className="text-sm font-bold text-[var(--text-primary)]">
           카테고리
         </span>
-        {selectedTags.length > 0 && (
+
+        {/* Breadcrumb */}
+        {hasSelection && (
+          <div className="flex items-center gap-1 text-xs text-[var(--text-muted)]">
+            <ChevronRight size={12} />
+            <button
+              onClick={() =>
+                onSelectionChange({ category, sub: null, detail: null })
+              }
+              className={`rounded-md px-1.5 py-0.5 font-medium transition-colors ${
+                sub
+                  ? "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  : "text-[var(--text-primary)] font-bold"
+              }`}
+            >
+              {category}
+            </button>
+            {sub && (
+              <>
+                <ChevronRight size={12} />
+                <button
+                  onClick={() =>
+                    onSelectionChange({ category, sub, detail: null })
+                  }
+                  className={`rounded-md px-1.5 py-0.5 font-medium transition-colors ${
+                    detail
+                      ? "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      : "text-[var(--text-primary)] font-bold"
+                  }`}
+                >
+                  {sub}
+                </button>
+              </>
+            )}
+            {detail && (
+              <>
+                <ChevronRight size={12} />
+                <span className="font-bold text-[var(--text-primary)] px-1.5 py-0.5">
+                  {detail}
+                </span>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* 초기화 */}
+        {hasSelection && (
           <motion.button
             whileTap={{ scale: 0.9 }}
             onClick={onClear}
@@ -130,79 +240,130 @@ export default function CompanyFilter({
         )}
       </div>
 
-      {/* Scrollable Tags with Arrow Buttons */}
-      <div className="flex items-center gap-2 pb-3">
-        {/* Left Arrow — outside the scroll area */}
-        <button
-          onClick={() => scroll("left")}
-          className={`hidden sm:flex flex-shrink-0 h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-card)] text-[var(--text-secondary)] shadow-md border border-[var(--border-color)] transition-all hover:scale-110 hover:shadow-lg ${
-            canScrollLeft ? "opacity-100" : "opacity-0 pointer-events-none"
-          }`}
-          aria-label="이전 카테고리"
-        >
-          <ChevronLeft size={18} />
-        </button>
+      {/* ── 대분류 ── */}
+      <ScrollableRow className="pb-1">
+        {CATEGORIES.map((cat) => {
+          const isActive = cat.label === category;
+          return (
+            <motion.button
+              key={cat.label}
+              whileTap={{ scale: 0.92 }}
+              whileHover={{ scale: 1.05, y: -2 }}
+              transition={{ type: "spring", stiffness: 400, damping: 17 }}
+              onClick={() => selectCategory(cat.label)}
+              className={`
+                flex items-center gap-2 whitespace-nowrap rounded-2xl px-4 py-2.5 text-sm font-bold
+                transition-all duration-200
+                ${
+                  isActive
+                    ? `bg-gradient-to-r ${cat.gradient} text-white shadow-lg shadow-black/15 ring-2 ring-white/20`
+                    : "bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-color)] hover:border-[var(--border-hover)] hover:shadow-lg hover:shadow-black/5"
+                }
+              `}
+            >
+              <span className="text-base leading-none drop-shadow-sm">
+                {cat.emoji}
+              </span>
+              <span>{cat.label}</span>
+              {isActive && (
+                <ChevronDown size={14} className="ml-0.5 opacity-70" />
+              )}
+            </motion.button>
+          );
+        })}
+      </ScrollableRow>
 
-        {/* Tags Container */}
-        <div className="relative min-w-0 flex-1">
-          {/* Left Fade */}
-          {canScrollLeft && (
-            <div className="pointer-events-none absolute left-0 top-0 z-[5] h-full w-8 bg-gradient-to-r from-[var(--bg-primary)] to-transparent" />
-          )}
-
-          <div
-            ref={scrollRef}
-            className="hide-scrollbar flex gap-3 overflow-x-auto scroll-smooth"
+      {/* ── 중분류 ── */}
+      <AnimatePresence>
+        {activeCategory && (
+          <motion.div
+            key={`sub-${category}`}
+            variants={rowVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="overflow-hidden"
           >
-            {ALL_TAGS.map((tag) => {
-              const isActive =
-                tag.label === "전체"
-                  ? selectedTags.length === 0
-                  : selectedTags.includes(tag.label);
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                중분류
+              </span>
+            </div>
+            <ScrollableRow>
+              {activeCategory.subs.map((s) => {
+                const isActive = s.label === sub;
+                return (
+                  <motion.button
+                    key={s.label}
+                    whileTap={{ scale: 0.92 }}
+                    whileHover={{ scale: 1.04 }}
+                    transition={{ type: "spring", stiffness: 400, damping: 17 }}
+                    onClick={() => selectSub(s.label)}
+                    className={`
+                      whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold
+                      transition-all duration-200
+                      ${
+                        isActive
+                          ? `bg-gradient-to-r ${activeCategory.gradient} text-white shadow-md`
+                          : "bg-[var(--bg-secondary)] text-[var(--text-secondary)] border border-[var(--border-color)] hover:border-[var(--border-hover)] hover:bg-[var(--bg-card)]"
+                      }
+                    `}
+                  >
+                    {s.label}
+                  </motion.button>
+                );
+              })}
+            </ScrollableRow>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-              return (
-                <motion.button
-                  key={tag.label}
-                  whileTap={{ scale: 0.92 }}
-                  whileHover={{ scale: 1.05, y: -2 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 17 }}
-                  onClick={() => onTagToggle(tag.label)}
-                  className={`
-                    flex items-center gap-2.5 whitespace-nowrap rounded-2xl px-5 py-3 text-sm font-bold
-                    transition-all duration-200
-                    ${
-                      isActive
-                        ? `bg-gradient-to-r ${tag.gradient} text-white shadow-lg shadow-black/15 ring-2 ring-white/20`
-                        : "bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-color)] hover:border-[var(--border-hover)] hover:shadow-lg hover:shadow-black/5"
-                    }
-                  `}
-                >
-                  <span className="text-lg leading-none drop-shadow-sm">
-                    {tag.emoji}
-                  </span>
-                  <span>{tag.label}</span>
-                </motion.button>
-              );
-            })}
-          </div>
-
-          {/* Right Fade */}
-          {canScrollRight && (
-            <div className="pointer-events-none absolute right-0 top-0 z-[5] h-full w-8 bg-gradient-to-l from-[var(--bg-primary)] to-transparent" />
-          )}
-        </div>
-
-        {/* Right Arrow — outside the scroll area */}
-        <button
-          onClick={() => scroll("right")}
-          className={`hidden sm:flex flex-shrink-0 h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-card)] text-[var(--text-secondary)] shadow-md border border-[var(--border-color)] transition-all hover:scale-110 hover:shadow-lg ${
-            canScrollRight ? "opacity-100" : "opacity-0 pointer-events-none"
-          }`}
-          aria-label="다음 카테고리"
-        >
-          <ChevronRight size={18} />
-        </button>
-      </div>
+      {/* ── 소분류 ── */}
+      <AnimatePresence>
+        {activeSub && activeSub.details.length > 0 && (
+          <motion.div
+            key={`detail-${sub}`}
+            variants={rowVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="overflow-hidden"
+          >
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                소분류
+              </span>
+            </div>
+            <ScrollableRow>
+              {activeSub.details.map((d) => {
+                const isActive = d === detail;
+                return (
+                  <motion.button
+                    key={d}
+                    whileTap={{ scale: 0.92 }}
+                    whileHover={{ scale: 1.04 }}
+                    transition={{ type: "spring", stiffness: 400, damping: 17 }}
+                    onClick={() => selectDetail(d)}
+                    className={`
+                      whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold
+                      transition-all duration-200
+                      ${
+                        isActive
+                          ? `bg-gradient-to-r ${
+                              activeCategory!.gradient
+                            } text-white shadow-md`
+                          : "bg-[var(--bg-secondary)] text-[var(--text-muted)] border border-[var(--border-color)] hover:border-[var(--border-hover)] hover:text-[var(--text-secondary)]"
+                      }
+                    `}
+                  >
+                    {d}
+                  </motion.button>
+                );
+              })}
+            </ScrollableRow>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

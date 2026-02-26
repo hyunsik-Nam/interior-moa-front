@@ -3,7 +3,17 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X, Sun, Moon, Home, Building2, FileText } from "lucide-react";
+import {
+  Menu,
+  X,
+  Sun,
+  Moon,
+  Home,
+  Building2,
+  FileText,
+  User,
+} from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 
 const navLinks = [
   { href: "/", label: "홈", icon: Home },
@@ -15,6 +25,7 @@ export default function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [dark, setDark] = useState(false);
+  const { isLoggedIn, member, logout } = useAuth();
 
   // Scroll detection
   useEffect(() => {
@@ -44,9 +55,7 @@ export default function Header() {
   return (
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-        scrolled
-          ? "glass shadow-md"
-          : "bg-transparent"
+        scrolled ? "glass shadow-md" : "bg-transparent"
       }`}
     >
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
@@ -60,8 +69,7 @@ export default function Header() {
             <span className="text-sm font-bold text-white">M</span>
           </motion.div>
           <span className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-            인테리어{" "}
-            <span className="text-gradient">모아</span>
+            인테리어 <span className="text-gradient">모아</span>
           </span>
         </Link>
 
@@ -102,6 +110,31 @@ export default function Header() {
               </motion.div>
             </AnimatePresence>
           </motion.button>
+
+          {/* Auth Display */}
+          <div className="ml-4 flex items-center gap-3 border-l border-[var(--border-color)] pl-4">
+            {isLoggedIn ? (
+              <div className="flex items-center gap-4">
+                <span className="text-sm font-medium text-[var(--text-primary)]">
+                  {member?.name}님
+                </span>
+                <button
+                  onClick={() => logout()}
+                  className="text-xs text-[var(--text-muted)] hover:text-red-500 transition-colors"
+                >
+                  로그아웃
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="flex items-center gap-2 rounded-lg bg-[var(--text-primary)] px-4 py-2 text-sm font-bold text-[var(--bg-primary)] transition-transform hover:scale-105"
+              >
+                <User size={16} />
+                로그인
+              </Link>
+            )}
+          </div>
         </div>
 
         {/* Mobile Menu Button */}
@@ -156,6 +189,34 @@ export default function Header() {
                   </motion.div>
                 );
               })}
+
+              <div className="mt-4 border-t border-[var(--border-color)] pt-4">
+                {isLoggedIn ? (
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <span className="text-sm font-medium text-[var(--text-primary)]">
+                      {member?.name}님 환영합니다
+                    </span>
+                    <button
+                      onClick={() => {
+                        logout();
+                        setMobileOpen(false);
+                      }}
+                      className="text-sm font-bold text-red-500"
+                    >
+                      로그아웃
+                    </button>
+                  </div>
+                ) : (
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--text-primary)] px-4 py-3 text-sm font-bold text-[var(--bg-primary)]"
+                  >
+                    <User size={18} />
+                    로그인 / 회원가입
+                  </Link>
+                )}
+              </div>
             </div>
           </motion.div>
         )}

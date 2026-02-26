@@ -73,9 +73,9 @@ export default function CompanyCard({ company, index = 0 }: CompanyCardProps) {
             )}
 
             {/* Tags */}
-            {company.tags.length > 0 && (
+            {company.categories.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {company.tags.slice(0, 3).map((tag) => (
+                {company.categories.slice(0, 3).map((tag) => (
                   <span
                     key={tag}
                     className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400"
