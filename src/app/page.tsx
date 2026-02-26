@@ -61,7 +61,7 @@ const MOCK_COMPANIES: Company[] = Array.from({ length: 24 }, (_, i) => ({
     "100% 맞춤 설계로 고객의 꿈의 공간을 실현합니다.",
   ][i % 12],
   main_image_url: IMAGES[i % 12],
-  rating: Number((3.5 + Math.random() * 1.5).toFixed(1)),
+  rating: [4.8, 4.5, 4.2, 3.9, 4.7, 4.1, 4.6, 3.8, 4.3, 4.9, 4.0, 4.4][i % 12],
   tags: [
     ["주거용", "모던"],
     ["주거용", "미니멀"],
@@ -158,14 +158,11 @@ function HeroSection() {
             variants={lineVariants}
             className="mb-10 max-w-xl text-lg leading-relaxed text-white/70 sm:text-xl"
           >
-            수백 개의 인테리어 업체를 비교하고, 무료 견적을 받아보세요.
-            경쟁력 있는 가격과 검증된 전문가가 기다리고 있습니다.
+            수백 개의 인테리어 업체를 비교하고, 무료 견적을 받아보세요. 경쟁력
+            있는 가격과 검증된 전문가가 기다리고 있습니다.
           </motion.p>
 
-          <motion.div
-            variants={lineVariants}
-            className="flex flex-wrap gap-4"
-          >
+          <motion.div variants={lineVariants} className="flex flex-wrap gap-4">
             <Link
               href="/quotes/request"
               className="group inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 px-8 py-4 text-base font-bold text-white shadow-lg shadow-emerald-500/25 transition-all duration-300 hover:shadow-xl hover:shadow-emerald-500/30 hover:-translate-y-0.5"
@@ -204,9 +201,7 @@ function HeroSection() {
                     <p className="text-2xl font-extrabold text-white sm:text-3xl">
                       {stat.value}
                     </p>
-                    <p className="mt-0.5 text-sm text-white/50">
-                      {stat.label}
-                    </p>
+                    <p className="mt-0.5 text-sm text-white/50">{stat.label}</p>
                   </div>
                 </div>
               );
